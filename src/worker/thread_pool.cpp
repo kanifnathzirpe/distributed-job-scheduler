@@ -56,7 +56,12 @@ bool ThreadPool::submit(const JobPtr& job) {
             return false;
         }
 
-        task_queue_.push(job);
+        task_queue_.push(
+            QueueEntry{
+                job,
+                next_sequence_++
+            }
+        );
     }
 
     condition_.notify_one();
@@ -86,12 +91,11 @@ void ThreadPool::worker_loop() {
                 return;
             }
 
-            job = task_queue_.front();
+            job = task_queue_.top().job;
 
             task_queue_.pop();
         }
 
-        // Skip cancelled or invalid jobs.
         if (!job->transition(
                 JobStatus::QUEUED,
                 JobStatus::RUNNING

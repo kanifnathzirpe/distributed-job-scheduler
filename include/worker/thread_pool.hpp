@@ -4,6 +4,7 @@
 
 #include <condition_variable>
 #include <cstddef>
+#include <cstdint>
 #include <mutex>
 #include <queue>
 #include <thread>
@@ -18,9 +19,44 @@ public:
 
 private:
 
+    // Each entry contains a job and its submission order.
+    struct QueueEntry {
+
+        JobPtr job;
+
+        std::uint64_t sequence;
+    };
+
+    // Higher priority first.
+    // FIFO when priorities are equal.
+    struct JobComparator {
+
+        bool operator()(
+            const QueueEntry& lhs,
+            const QueueEntry& rhs
+        ) const noexcept {
+
+            if (
+                lhs.job->priority() !=
+                rhs.job->priority()
+            ) {
+                return lhs.job->priority() <
+                       rhs.job->priority();
+            }
+
+            return lhs.sequence > rhs.sequence;
+        }
+    };
+
+    using TaskQueue = std::priority_queue<
+        QueueEntry,
+        std::vector<QueueEntry>,
+        JobComparator
+    >;
+
     std::vector<std::thread> workers_;
 
-    std::queue<JobPtr> task_queue_;
+    TaskQueue task_queue_;
 
     mutable std::mutex mutex_;
 
@@ -28,7 +64,8 @@ private:
 
     bool stopping_{false};
 
-    // Worker thread execution loop.
+    std::uint64_t next_sequence_{0};
+
     void worker_loop();
 
 public:
@@ -40,12 +77,9 @@ public:
 
     ~ThreadPool();
 
-    // Submit a queued job.
     bool submit(const JobPtr& job);
 
-    // Gracefully stop all workers.
     void shutdown();
 
-    // Number of pending tasks.
     std::size_t pending_tasks() const;
 };

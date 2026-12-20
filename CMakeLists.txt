@@ -62,3 +62,16 @@ add_test(
     NAME worker_pool_smoke
     COMMAND worker_pool_smoke
 )
+
+add_executable(priority_queue_test
+    tests/unit/priority_queue_test.cpp
+)
+
+target_link_libraries(priority_queue_test
+    PRIVATE scheduler_core
+)
+
+add_test(
+    NAME priority_queue_test
+    COMMAND priority_queue_test
+)
