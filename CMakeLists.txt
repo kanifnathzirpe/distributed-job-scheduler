@@ -24,6 +24,7 @@ add_compile_options(
 add_library(scheduler_core
     src/core/job.cpp
     src/scheduler/min_heap_scheduler.cpp
+    src/scheduler/timing_wheel.cpp
 )
 
 target_include_directories(scheduler_core

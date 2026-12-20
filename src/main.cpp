@@ -1,7 +1,6 @@
 #include "core/job.hpp"
-#include "scheduler/min_heap_scheduler.hpp"
+#include "scheduler/timing_wheel.hpp"
 
-#include <cassert>
 #include <chrono>
 #include <iostream>
 #include <memory>
@@ -17,77 +16,81 @@ int main() {
 
     using namespace std::chrono;
 
-    MinHeapScheduler scheduler;
+    TimingWheel wheel(milliseconds(1));
 
-    const auto now = Job::Clock::now();
+    const auto base = Job::Clock::now();
 
     auto job1 = std::make_shared<Job>(
         1,
         JobPriority::NORMAL,
-        now - seconds(3),
+        base + milliseconds(5),
         [] { std::cout << "Job 1 executed\n"; }
     );
 
-    const auto common_time = now - seconds(2);
-
     auto job2 = std::make_shared<Job>(
         2,
-        JobPriority::NORMAL,
-        common_time,
+        JobPriority::HIGH,
+        base + milliseconds(300),
         [] { std::cout << "Job 2 executed\n"; }
     );
 
     auto job3 = std::make_shared<Job>(
         3,
-        JobPriority::CRITICAL,
-        common_time,
+        JobPriority::NORMAL,
+        base + milliseconds(10),
         [] { std::cout << "Job 3 executed\n"; }
     );
 
-    auto job4 = std::make_shared<Job>(
-        4,
-        JobPriority::HIGH,
-        now + seconds(10),
-        [] { std::cout << "Job 4 executed\n"; }
+    check(wheel.schedule(job1), "Job 1 scheduling failed");
+    check(wheel.schedule(job2), "Job 2 scheduling failed");
+    check(wheel.schedule(job3), "Job 3 scheduling failed");
+
+    check(wheel.cancel(3), "Job 3 cancellation failed");
+
+    std::cout << "Scheduled jobs: " << wheel.size() << '\n';
+
+    // Advance before the first deadline.
+    wheel.advance_to(base + milliseconds(4));
+
+    check(
+        wheel.get_next_due_job() == nullptr,
+        "Job executed too early"
     );
 
-    // Execute operations outside assertions.
-    check(scheduler.schedule(job1), "Failed to schedule job 1");
-    check(scheduler.schedule(job2), "Failed to schedule job 2");
-    check(scheduler.schedule(job3), "Failed to schedule job 3");
-    check(scheduler.schedule(job4), "Failed to schedule job 4");
+    std::cout << "Early execution check passed\n";
 
-    check(job1->cancel(), "Failed to cancel job 1");
+    // Advance past the first deadline.
+    wheel.advance_to(base + milliseconds(6));
 
-    std::cout << "Pending heap entries: "
-              << scheduler.size() << '\n';
+    auto first = wheel.get_next_due_job();
 
-    auto first = scheduler.get_next_due_job();
+    check(first != nullptr, "Job 1 was not dispatched");
+    check(first->id() == 1, "Incorrect first job");
 
-    check(first != nullptr, "First job is null");
-    check(first->id() == 3, "Incorrect first job");
-
-    std::cout << "First due job: "
+    std::cout << "First dispatched job: "
               << first->id() << '\n';
 
-    auto second = scheduler.get_next_due_job();
+    // Advance beyond the second deadline.
+    // This also exercises Level 1 cascading.
+    wheel.advance_to(base + milliseconds(301));
 
-    check(second != nullptr, "Second job is null");
+    auto second = wheel.get_next_due_job();
+
+    check(second != nullptr, "Job 2 was not dispatched");
     check(second->id() == 2, "Incorrect second job");
 
-    std::cout << "Second due job: "
+    std::cout << "Second dispatched job: "
               << second->id() << '\n';
 
-    auto third = scheduler.get_next_due_job();
+    check(
+        wheel.get_next_due_job() == nullptr,
+        "Unexpected additional job"
+    );
 
-    check(third == nullptr, "Future job executed too early");
+    std::cout << "Cancelled job status: "
+              << static_cast<int>(job3->status()) << '\n';
 
-    std::cout << "Future job correctly deferred.\n";
-
-    std::cout << "Job 1 status: "
-              << static_cast<int>(job1->status()) << '\n';
-
-    std::cout << "All scheduler tests passed!\n";
+    std::cout << "Timing wheel tests passed!\n";
 
     return 0;
 }
