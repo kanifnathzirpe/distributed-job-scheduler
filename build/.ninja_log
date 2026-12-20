@@ -1,5 +1,0 @@
-# ninja log v7
-1	18	1797745745338665011	CMakeFiles/scheduler_core.dir/src/core/job.cpp.o	7cd3835bf5abb5d7
-18	51	1797745745355995548	libscheduler_core.a	21968aa2d19d652c
-2	211	1797745745339665008	CMakeFiles/scheduler.dir/src/main.cpp.o	1fb13299bb2a17e6
-212	252	1797745745549752264	scheduler	22cef763466cfa58
