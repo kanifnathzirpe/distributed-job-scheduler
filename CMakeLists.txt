@@ -23,6 +23,7 @@ add_compile_options(
 # Core library
 add_library(scheduler_core
     src/core/job.cpp
+    src/scheduler/min_heap_scheduler.cpp
 )
 
 target_include_directories(scheduler_core
