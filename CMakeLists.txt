@@ -20,11 +20,14 @@ add_compile_options(
     -Wpedantic
 )
 
+find_package(Threads REQUIRED)
+
 # Core library
 add_library(scheduler_core
     src/core/job.cpp
     src/scheduler/min_heap_scheduler.cpp
     src/scheduler/timing_wheel.cpp
+    src/worker/thread_pool.cpp
 )
 
 target_include_directories(scheduler_core
@@ -39,4 +42,23 @@ add_executable(scheduler
 
 target_link_libraries(scheduler
     PRIVATE scheduler_core
+)
+
+target_link_libraries(scheduler_core
+    PUBLIC Threads::Threads
+)
+
+enable_testing()
+
+add_executable(worker_pool_smoke
+    tests/unit/worker_pool_smoke.cpp
+)
+
+target_link_libraries(worker_pool_smoke
+    PRIVATE scheduler_core
+)
+
+add_test(
+    NAME worker_pool_smoke
+    COMMAND worker_pool_smoke
 )
