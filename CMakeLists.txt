@@ -75,3 +75,28 @@ add_test(
     NAME priority_queue_test
     COMMAND priority_queue_test
 )
+
+add_executable(scheduler_pipeline_test
+    tests/integration/scheduler_pipeline_test.cpp
+)
+
+target_link_libraries(scheduler_pipeline_test
+    PRIVATE scheduler_core
+)
+
+add_test(
+    NAME scheduler_pipeline_test
+    COMMAND scheduler_pipeline_test
+)
+
+find_package(benchmark REQUIRED)
+
+add_executable(scheduler_benchmark
+    benchmarks/scheduler_benchmark.cpp
+)
+
+target_link_libraries(scheduler_benchmark
+    PRIVATE
+    scheduler_core
+    benchmark::benchmark
+)
