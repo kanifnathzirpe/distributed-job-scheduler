@@ -1,0 +1,4 @@
+/home/kanifnath-zirpe/Desktop/Distributed Job Scheduler/build/CMakeFiles/scheduler_core.dir
+/home/kanifnath-zirpe/Desktop/Distributed Job Scheduler/build/CMakeFiles/scheduler.dir
+/home/kanifnath-zirpe/Desktop/Distributed Job Scheduler/build/CMakeFiles/edit_cache.dir
+/home/kanifnath-zirpe/Desktop/Distributed Job Scheduler/build/CMakeFiles/rebuild_cache.dir
