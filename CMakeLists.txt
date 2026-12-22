@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.20)
 
 project(
@@ -20,9 +21,14 @@ add_compile_options(
     -Wpedantic
 )
 
+# Dependencies
 find_package(Threads REQUIRED)
+find_package(benchmark REQUIRED)
 
-# Core library
+# ==================================================
+# Core Library
+# ==================================================
+
 add_library(scheduler_core
     src/core/job.cpp
     src/scheduler/min_heap_scheduler.cpp
@@ -35,7 +41,14 @@ target_include_directories(scheduler_core
     ${PROJECT_SOURCE_DIR}/include
 )
 
-# Main executable
+target_link_libraries(scheduler_core
+    PUBLIC Threads::Threads
+)
+
+# ==================================================
+# Main Executable
+# ==================================================
+
 add_executable(scheduler
     src/main.cpp
 )
@@ -44,12 +57,48 @@ target_link_libraries(scheduler
     PRIVATE scheduler_core
 )
 
-target_link_libraries(scheduler_core
-    PUBLIC Threads::Threads
+# ==================================================
+# Distributed Communication Library
+# ==================================================
+
+add_library(scheduler_distributed
+    src/distributed/protocol.cpp
+    src/distributed/tcp_transport.cpp
+    src/distributed/tcp_server.cpp
+    src/distributed/tcp_client.cpp
+    src/distributed/worker_registry.cpp
 )
+
+target_include_directories(scheduler_distributed
+    PUBLIC
+    ${PROJECT_SOURCE_DIR}/include
+)
+
+target_link_libraries(scheduler_distributed
+    PUBLIC scheduler_core
+)
+
+# ==================================================
+# Benchmark
+# ==================================================
+
+add_executable(scheduler_benchmark
+    benchmarks/scheduler_benchmark.cpp
+)
+
+target_link_libraries(scheduler_benchmark
+    PRIVATE
+    scheduler_core
+    benchmark::benchmark
+)
+
+# ==================================================
+# Testing
+# ==================================================
 
 enable_testing()
 
+# Worker Pool Smoke Test
 add_executable(worker_pool_smoke
     tests/unit/worker_pool_smoke.cpp
 )
@@ -63,6 +112,7 @@ add_test(
     COMMAND worker_pool_smoke
 )
 
+# Priority Queue Test
 add_executable(priority_queue_test
     tests/unit/priority_queue_test.cpp
 )
@@ -76,6 +126,7 @@ add_test(
     COMMAND priority_queue_test
 )
 
+# Scheduler Pipeline Integration Test
 add_executable(scheduler_pipeline_test
     tests/integration/scheduler_pipeline_test.cpp
 )
@@ -89,14 +140,58 @@ add_test(
     COMMAND scheduler_pipeline_test
 )
 
-find_package(benchmark REQUIRED)
-
-add_executable(scheduler_benchmark
-    benchmarks/scheduler_benchmark.cpp
+# Protocol Unit Test
+add_executable(protocol_test
+    tests/unit/protocol_test.cpp
 )
 
-target_link_libraries(scheduler_benchmark
-    PRIVATE
-    scheduler_core
-    benchmark::benchmark
+target_link_libraries(protocol_test
+    PRIVATE scheduler_distributed
+)
+
+add_test(
+    NAME protocol_test
+    COMMAND protocol_test
+)
+
+# TCP Transport Unit Test
+add_executable(tcp_transport_test
+    tests/unit/tcp_transport_test.cpp
+)
+
+target_link_libraries(tcp_transport_test
+    PRIVATE scheduler_distributed
+)
+
+add_test(
+    NAME tcp_transport_test
+    COMMAND tcp_transport_test
+)
+
+# TCP Integration Test
+add_executable(tcp_integration_test
+    tests/integration/tcp_integration_test.cpp
+)
+
+target_link_libraries(tcp_integration_test
+    PRIVATE scheduler_distributed
+)
+
+add_test(
+    NAME tcp_integration_test
+    COMMAND tcp_integration_test
+)
+
+# Worker Registry Unit Test
+add_executable(worker_registry_test
+    tests/unit/worker_registry_test.cpp
+)
+
+target_link_libraries(worker_registry_test
+    PRIVATE scheduler_distributed
+)
+
+add_test(
+    NAME worker_registry_test
+    COMMAND worker_registry_test
 )
