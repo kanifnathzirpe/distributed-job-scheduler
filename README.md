@@ -1,73 +1,122 @@
 # Distributed Job Scheduler
 
-A high-performance job scheduling system built with **C++20**, focusing on concurrent execution, efficient task scheduling, priority-based dispatch, and performance benchmarking.
+A C++20 distributed job scheduling system designed around concurrent execution, efficient time-based scheduling, priority-based dispatch, TCP-based worker coordination, and performance benchmarking.
 
-The project explores core systems-programming concepts used in distributed infrastructure and latency-sensitive backend systems.
+The project explores systems programming concepts relevant to distributed infrastructure, low-latency backend systems, and high-performance computing.
 
 ---
 
 ## Overview
 
-The scheduler provides multiple scheduling strategies and a multithreaded execution engine.
+The Distributed Job Scheduler combines a scheduling engine with a distributed coordinator-worker architecture.
 
-Its current implementation includes:
+The implementation includes:
 
 - **MinHeap Scheduler** — schedules jobs according to execution deadlines.
-- **Hierarchical Timing Wheel** — uses a multi-level timing wheel for time-based scheduling.
-- **Thread Pool** — executes jobs concurrently using a fixed number of worker threads.
+- **Hierarchical Timing Wheel** — multi-level timing wheel for time-based scheduling.
+- **Thread Pool** — concurrent job execution using a fixed number of worker threads.
 - **Priority-Based Execution** — prioritizes queued jobs according to their priority.
-- **Job Lifecycle Management** — tracks job states and supports cancellation.
-- **Performance Benchmarking** — compares scheduling throughput across different workloads.
+- **Job Lifecycle Management** — atomic job-state transitions and cancellation.
+- **Distributed Coordinator** — registers workers and dispatches jobs over TCP.
+- **Worker Nodes** — independently running processes that execute distributed jobs.
+- **Worker Registry** — tracks worker registration, capacity, and heartbeat information.
+- **Message Protocol** — framed binary messages with explicit serialization.
+- **Failure Handling** — detects worker disconnections and marks affected in-flight jobs as failed.
+- **Performance Benchmarking** — compares scheduling performance across different workloads.
 
-The project is being developed incrementally, starting with a reliable scheduling core before introducing distributed coordination and worker-node communication.
+The project is developed incrementally, with an emphasis on correctness, concurrency, and measurable performance.
+
+---
 
 ## Architecture
+
+### Distributed Architecture
+
+```text
+                    Job Submission
+                          |
+                          v
+                +---------------------+
+                |     Coordinator     |
+                |---------------------|
+                | Worker Registry     |
+                | Job Dispatch        |
+                | Result Collection   |
+                | Worker Connections  |
+                +---------------------+
+                          |
+                          |
+                  TCP Communication
+                          |
+             +------------+------------+
+             |                         |
+             v                         v
+      +-------------+           +-------------+
+      |  Worker 1   |           |  Worker 2   |
+      |-------------|           |-------------|
+      | Registration|           | Registration|
+      | Heartbeat   |           | Heartbeat   |
+      | Job Handler |           | Job Handler |
+      +-------------+           +-------------+
+             |                         |
+             v                         v
+      +-------------+           +-------------+
+      | Thread Pool |           | Thread Pool |
+      |-------------|           |-------------|
+      | Priority    |           | Priority    |
+      | Task Queue  |           | Task Queue  |
+      +-------------+           +-------------+
+             |                         |
+             v                         v
+        Job Execution             Job Execution
+             |                         |
+             +------------+------------+
+                          |
+                          v
+                  Job Result / Status
+                          |
+                          v
+                    Coordinator
+```
+
+### Internal Scheduling Architecture
 
 ```text
                   Job Submission
                         |
                         v
-                +----------------+
-                |    Job Model   |
-                |----------------|
-                | Job ID         |
-                | Priority       |
-                | Deadline       |
-                | Status         |
-                +----------------+
+                 +--------------+
+                 |   Job Model  |
+                 +--------------+
                         |
              +----------+----------+
              |                     |
              v                     v
-     +---------------+    +-------------------+
-     | MinHeap       |    | Hierarchical      |
-     | Scheduler     |    | Timing Wheel      |
-     +---------------+    +-------------------+
+       +-----------+       +----------------+
+       |  MinHeap  |       | Hierarchical   |
+       | Scheduler |       | Timing Wheel   |
+       +-----------+       +----------------+
              |                     |
              +----------+----------+
                         |
                         v
-                +----------------+
-                |  Ready Jobs    |
-                +----------------+
+                  +-----------+
+                  | Ready Jobs|
+                  +-----------+
                         |
                         v
-                +----------------+
-                |  Thread Pool   |
-                |----------------|
-                | Worker Threads |
-                | Task Queue     |
-                | Priority       |
-                +----------------+
+                  +-----------+
+                  | ThreadPool|
+                  +-----------+
                         |
                         v
-                +----------------+
-                | Job Execution  |
-                +----------------+
+                   Execution
                         |
                         v
-             COMPLETED / FAILED
+               COMPLETED / FAILED
 ```
+
+---
 
 ## Core Components
 
@@ -75,11 +124,11 @@ The project is being developed incrementally, starting with a reliable schedulin
 
 Each job contains:
 
-- Unique job identifier
-- Execution priority
-- Scheduled execution time
-- Callable task
-- Atomic lifecycle status
+- Unique job identifier.
+- Execution priority.
+- Scheduled execution time.
+- Callable task.
+- Atomic lifecycle status.
 
 Supported job states:
 
@@ -97,11 +146,11 @@ RUNNING
   /   \
  v     v
 COMPLETED  FAILED
-
-Cancellation is supported before execution.
 ```
 
-The job model uses atomic state management to support concurrent lifecycle operations.
+Cancellation is supported before execution.
+
+The job model uses atomic state transitions to support concurrent lifecycle operations.
 
 ### 2. MinHeap Scheduler
 
@@ -136,7 +185,7 @@ Implementation characteristics:
 
 Theoretical configured horizon: approximately 49.7 days at 1 ms tick resolution.
 
-The current implementation is a prototype; large clock jumps and boundary conditions require further validation and optimization.
+The current implementation remains a prototype; large clock jumps and boundary conditions require further validation and optimization.
 
 ### 4. Worker Thread Pool
 
@@ -158,22 +207,90 @@ Features:
 - Exception handling.
 - Job completion and failure status updates.
 
-**Priority behavior:** Higher-priority jobs are selected before lower-priority jobs waiting in the queue. Running tasks are not preempted.
+Higher-priority jobs are selected before lower-priority jobs waiting in the queue. Running tasks are not preempted.
 
-### 5. Priority-Based Execution
+### 5. Distributed Coordinator
 
-Supported priority levels:
+The coordinator manages communication and job distribution between worker nodes.
 
-| Priority | Value |
-|---|---:|
-| LOW | 0 |
-| NORMAL | 1 |
-| HIGH | 2 |
-| CRITICAL | 3 |
+Responsibilities:
 
-Jobs with equal priority are executed in FIFO submission order.
+- Accept worker TCP connections.
+- Register workers.
+- Maintain worker registry information.
+- Process worker heartbeats.
+- Track worker capacity and active jobs.
+- Dispatch jobs to available workers.
+- Process job acknowledgements.
+- Collect job execution results.
+- Handle worker disconnections.
 
-Priority scheduling currently applies to queued jobs, not to tasks that are already running.
+The current implementation uses capacity-aware worker selection and round-robin selection among eligible workers.
+
+### 6. Distributed Worker
+
+Workers operate as independent processes and connect to the coordinator using TCP.
+
+Features:
+
+- Worker registration.
+- Periodic heartbeat messages.
+- Task-handler registration.
+- Job reception and acknowledgement.
+- Local thread-pool execution.
+- Job-result reporting.
+- Graceful shutdown.
+
+Workers register task handlers by task type. The coordinator transmits job metadata and payload rather than attempting to serialize C++ callable objects.
+
+### 7. TCP Communication and Message Protocol
+
+The distributed system uses a custom framed binary protocol over TCP.
+
+Message types include:
+
+| Message | Purpose |
+|---|---|
+| REGISTER | Worker registration |
+| REGISTER_ACK | Registration response |
+| HEARTBEAT | Worker liveness update |
+| HEARTBEAT_ACK | Heartbeat response |
+| SUBMIT_JOB | Job submission message |
+| EXECUTE_JOB | Job dispatch to worker |
+| JOB_ACK | Job acceptance or rejection |
+| JOB_RESULT | Execution result |
+| ERROR | Protocol or processing error |
+
+Frame structure:
+
+```text
++-------------------------+
+| Frame Length (4 bytes)  |
++-------------------------+
+| Message Type (2 bytes)  |
++-------------------------+
+| Request ID (8 bytes)    |
++-------------------------+
+| Payload (variable)      |
++-------------------------+
+```
+
+Integer fields use big-endian encoding.
+
+The protocol validates message types and frame sizes, with a maximum frame size of 1 MiB.
+
+### 8. Worker Failure Handling
+
+The coordinator handles worker disconnections and marks associated in-flight jobs as failed.
+
+Current behavior:
+
+- Detect disconnected worker connections.
+- Remove disconnected workers from the active registry.
+- Release tracked worker assignments.
+- Mark affected in-flight jobs as failed.
+
+Automatic job retry, durable recovery, and duplicate-execution protection are not yet implemented.
 
 ---
 
@@ -184,10 +301,12 @@ Priority scheduling currently applies to queued jobs, not to tasks that are alre
 | Language | C++20 |
 | Build System | CMake |
 | Build Tool | Ninja |
+| Networking | TCP, POSIX Sockets |
 | Concurrency | STL Threads, Mutexes, Condition Variables, Atomics |
-| Data Structures | Priority Queue, Heap, Arrays, Lists, Hash Maps |
+| Data Structures | Priority Queue, Heap, Timing Wheel, Hash Maps |
 | Testing | CTest |
 | Benchmarking | Google Benchmark |
+| Operating System | Linux / Ubuntu |
 | Debugging | GDB |
 | Version Control | Git, GitHub |
 
@@ -197,6 +316,10 @@ Priority scheduling currently applies to queued jobs, not to tasks that are alre
 
 ```text
 Distributed Job Scheduler/
+│
+├── apps/
+│   ├── coordinator_main.cpp
+│   └── worker_main.cpp
 │
 ├── benchmarks/
 │   ├── scheduler_benchmark.cpp
@@ -211,6 +334,16 @@ Distributed Job Scheduler/
 │   │   ├── job_priority.hpp
 │   │   └── job_status.hpp
 │   │
+│   ├── distributed/
+│   │   ├── coordinator.hpp
+│   │   ├── message.hpp
+│   │   ├── protocol.hpp
+│   │   ├── tcp_client.hpp
+│   │   ├── tcp_server.hpp
+│   │   ├── tcp_transport.hpp
+│   │   ├── worker.hpp
+│   │   └── worker_registry.hpp
+│   │
 │   ├── scheduler/
 │   │   ├── min_heap_scheduler.hpp
 │   │   └── timing_wheel.hpp
@@ -222,20 +355,39 @@ Distributed Job Scheduler/
 │   ├── core/
 │   │   └── job.cpp
 │   │
+│   ├── distributed/
+│   │   ├── coordinator.cpp
+│   │   ├── protocol.cpp
+│   │   ├── tcp_client.cpp
+│   │   ├── tcp_server.cpp
+│   │   ├── tcp_transport.cpp
+│   │   ├── worker.cpp
+│   │   └── worker_registry.cpp
+│   │
 │   ├── scheduler/
 │   │   ├── min_heap_scheduler.cpp
 │   │   └── timing_wheel.cpp
 │   │
-│   └── worker/
-│       └── thread_pool.cpp
+│   ├── worker/
+│   │   └── thread_pool.cpp
+│   │
+│   └── main.cpp
 │
 ├── tests/
 │   ├── unit/
+│   │   ├── priority_queue_test.cpp
+│   │   ├── protocol_test.cpp
+│   │   ├── tcp_transport_test.cpp
 │   │   ├── worker_pool_smoke.cpp
-│   │   └── priority_queue_test.cpp
+│   │   └── worker_registry_test.cpp
 │   │
 │   └── integration/
-│       └── scheduler_pipeline_test.cpp
+│       ├── coordinator_integration_test.cpp
+│       ├── distributed_execution_test.cpp
+│       ├── multi_worker_integration_test.cpp
+│       ├── scheduler_pipeline_test.cpp
+│       ├── tcp_integration_test.cpp
+│       └── worker_failure_test.cpp
 │
 ├── CMakeLists.txt
 ├── .gitignore
@@ -248,13 +400,12 @@ Distributed Job Scheduler/
 
 ### Prerequisites
 
-- Linux (Ubuntu recommended)
-- C++20-compatible compiler
-- CMake
-- Ninja
-- Git
-
-For benchmarking, Google Benchmark is also required.
+- Linux (Ubuntu recommended).
+- C++20-compatible compiler.
+- CMake 3.20 or later.
+- Ninja.
+- Git.
+- Google Benchmark.
 
 Install dependencies on Ubuntu:
 
@@ -292,19 +443,134 @@ Compile:
 cmake --build build
 ```
 
-### Run Tests
+This builds the scheduling engine, distributed communication library, coordinator executable, worker executable, benchmarks, and tests.
+
+---
+
+## Running the Distributed System
+
+The project supports independently running coordinator and worker processes.
+
+### 1. Start the Coordinator
+
+Open the first terminal:
+
+```bash
+./build/coordinator_node 39000
+```
+
+The coordinator listens on port `39000`.
+
+Available commands:
+
+```text
+workers
+submit <message>
+quit
+```
+
+### 2. Start Worker Node 1
+
+Open a second terminal:
+
+```bash
+./build/worker_node worker-1 127.0.0.1 39000 2
+```
+
+### 3. Start Worker Node 2
+
+Open a third terminal:
+
+```bash
+./build/worker_node worker-2 127.0.0.1 39000 2
+```
+
+The coordinator should register both workers.
+
+### 4. Submit Jobs
+
+In the coordinator terminal:
+
+```text
+workers
+submit Hello from distributed worker
+submit Testing multi-process execution
+submit Distributed scheduler is working
+```
+
+Workers execute the registered `print` task handler and report job results to the coordinator.
+
+Example worker output:
+
+```text
+[Task executed] Hello from distributed worker
+```
+
+Example coordinator output:
+
+```text
+Submitted job 5000
+Job 5000 completed successfully
+```
+
+The actual worker selected depends on worker availability and dispatch order.
+
+### Command-Line Arguments
+
+Coordinator:
+
+```bash
+./build/coordinator_node [port]
+```
+
+Worker:
+
+```bash
+./build/worker_node <worker_id> [host] [port] [capacity]
+```
+
+Default values:
+
+| Parameter | Default |
+|---|---|
+| Coordinator port | 39000 |
+| Worker host | 127.0.0.1 |
+| Worker port | 39000 |
+| Worker capacity | 2 |
+
+For remote workers, use a reachable coordinator IP address instead of `127.0.0.1`.
+
+---
+
+## Testing
+
+Run the complete test suite:
 
 ```bash
 ctest --test-dir build --output-on-failure
 ```
 
-The test suite currently covers:
+### Current Test Coverage
 
-- Worker pool execution and shutdown.
-- Exception handling.
-- Priority-based execution ordering.
-- MinHeap scheduler and worker pool integration.
-- Timing Wheel and worker pool integration.
+The project currently contains 11 automated unit and integration tests.
+
+| Test | Coverage |
+|---|---|
+| worker_pool_smoke | Thread-pool execution and shutdown |
+| priority_queue_test | Priority-based execution ordering |
+| scheduler_pipeline_test | Scheduling and worker-pool integration |
+| protocol_test | Message serialization and validation |
+| tcp_transport_test | TCP message transport |
+| tcp_integration_test | TCP client-server communication |
+| worker_registry_test | Worker registration and capacity |
+| coordinator_integration_test | Coordinator behavior |
+| distributed_execution_test | End-to-end distributed job execution |
+| multi_worker_integration_test | Multi-worker job distribution |
+| worker_failure_test | Worker disconnection and in-flight job failure |
+
+**Latest validation: 11/11 tests passing.**
+
+Separate-process execution has also been manually verified using one coordinator process and two worker processes on localhost.
 
 ---
 
@@ -331,7 +597,7 @@ Export benchmark results:
 
 ### Initial Results
 
-The following are preliminary measurements from an Intel Core i5-1340P system, using three benchmark repetitions.
+Preliminary measurements from an Intel Core i5-1340P system:
 
 | Jobs | MinHeap | Timing Wheel |
 |---:|---:|---:|
@@ -341,7 +607,12 @@ The following are preliminary measurements from an Intel Core i5-1340P system, u
 
 These measurements represent the complete job creation, insertion, and draining cycle.
 
-**Important:** These are preliminary results, not production performance claims. CPU frequency scaling was enabled, and Google Benchmark reported that its library was built as DEBUG. Controlled Release benchmarking is still required.
+**Benchmark limitations:**
+
+- CPU frequency scaling was enabled.
+- Google Benchmark reported that its library was built as DEBUG.
+- These measurements are preliminary and are not production performance claims.
+- Controlled Release benchmarking and distributed throughput/latency benchmarks remain future work.
 
 Detailed methodology and results:
 
@@ -356,74 +627,93 @@ This project explores practical systems-programming concepts:
 - Concurrent programming in modern C++.
 - Thread-safe data structures.
 - Atomic state transitions.
-- Scheduling algorithms.
-- Priority queues and hierarchical timing wheels.
+- MinHeap scheduling algorithms.
+- Hierarchical timing wheels.
+- Priority-based task dispatch.
 - Producer-consumer patterns.
+- TCP socket programming.
+- Binary message serialization.
+- Client-server communication.
+- Distributed worker coordination.
+- Heartbeat-based worker communication.
+- Capacity-aware job dispatch.
+- Worker disconnection handling.
 - Graceful thread-pool shutdown.
 - Exception-safe task execution.
-- Integration testing.
+- Unit and integration testing.
 - Performance measurement and profiling.
 
 ---
 
 ## Development Roadmap
 
-The project is being developed in incremental milestones.
-
 ### Phase 1 — Core Scheduling Engine
 
-- [x] C++20 project setup
-- [x] Job model and lifecycle
-- [x] Thread-safe MinHeap scheduler
-- [x] Hierarchical Timing Wheel
-- [x] Worker thread pool
-- [x] Priority-based execution
-- [x] Unit and integration tests
-- [x] Initial performance benchmarks
+- [x] C++20 project setup.
+- [x] Job model and lifecycle.
+- [x] Thread-safe MinHeap scheduler.
+- [x] Hierarchical Timing Wheel.
+- [x] Worker thread pool.
+- [x] Priority-based execution.
+- [x] Unit and integration tests.
+- [x] Initial performance benchmarks.
 
 ### Phase 2 — Distributed Architecture
 
-- [ ] Coordinator node
-- [ ] Worker node abstraction
-- [ ] TCP-based communication
-- [ ] Job serialization and deserialization
-- [ ] Worker registration
-- [ ] Heartbeat mechanism
-- [ ] Job dispatch and acknowledgement
+- [x] Coordinator node.
+- [x] Worker node abstraction.
+- [x] TCP-based communication.
+- [x] Message serialization and deserialization.
+- [x] Worker registration.
+- [x] Heartbeat mechanism.
+- [x] Job dispatch and acknowledgement.
+- [x] End-to-end distributed execution.
+- [x] Multi-worker execution.
+- [x] Separate-process execution verification.
+- [x] Basic worker disconnection handling.
 
 ### Phase 3 — Reliability and Fault Tolerance
 
-- [ ] Worker failure detection
-- [ ] Job retry mechanism
-- [ ] Job recovery
-- [ ] Timeout handling
-- [ ] Duplicate execution protection
-- [ ] Persistent job metadata
+- [x] Basic worker disconnection handling.
+- [ ] Heartbeat timeout-based failure detection.
+- [ ] Automatic job retry mechanism.
+- [ ] Job recovery.
+- [ ] Timeout enforcement.
+- [ ] Duplicate execution protection.
+- [ ] Persistent job metadata.
+- [ ] Durable job state.
 
 ### Phase 4 — Performance and Observability
 
-- [ ] Concurrent scheduling benchmarks
-- [ ] Scheduling latency measurement
-- [ ] Throughput optimization
-- [ ] Memory profiling
-- [ ] CPU profiling
-- [ ] Metrics and monitoring
-- [ ] Stress testing
+- [ ] Concurrent distributed scheduling benchmarks.
+- [ ] Scheduling latency measurement.
+- [ ] End-to-end job latency measurement.
+- [ ] Throughput optimization.
+- [ ] Memory profiling.
+- [ ] CPU profiling.
+- [ ] Metrics and monitoring.
+- [ ] Stress testing.
+- [ ] Sanitizer-based concurrency testing.
 
 ---
 
-## Design Goals
+## Current Limitations
 
-The long-term goals are to build a scheduler that demonstrates:
+The current implementation is an engineering prototype, not a production-ready distributed scheduler.
 
-1. Efficient time-based scheduling.
-2. Concurrent job execution.
-3. Predictable priority-based dispatch.
-4. Distributed worker coordination.
-5. Fault tolerance and recovery.
-6. Measurable performance under different workloads.
+Known limitations include:
 
-The current repository represents the scheduling-core milestone. Distributed execution and production-grade reliability are planned extensions, not completed features.
+- No persistent job storage.
+- No automatic job retry or recovery.
+- No exactly-once execution guarantee.
+- No durable coordinator state.
+- No TLS or authenticated worker connections.
+- No enforced execution deadlines.
+- No automatic heartbeat-timeout failure detection.
+- No distributed throughput or latency benchmarks.
+- Worker task handlers must be registered locally before execution.
+
+These limitations provide clear directions for future development.
 
 ---
 
@@ -450,4 +740,4 @@ GitHub: [@kanifnathzirpe](https://github.com/kanifnathzirpe)
 
 ---
 
-*Built with C++20, with a focus on concurrency, scheduling algorithms, and high-performance systems engineering.*
+*Built with C++20, focusing on concurrency, scheduling algorithms, distributed systems, and high-performance systems engineering.*

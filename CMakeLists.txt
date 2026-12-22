@@ -58,6 +58,26 @@ target_link_libraries(scheduler
 )
 
 # ==================================================
+# Distributed Node Executables
+# ==================================================
+
+add_executable(coordinator_node
+    apps/coordinator_main.cpp
+)
+
+target_link_libraries(coordinator_node
+    PRIVATE scheduler_distributed
+)
+
+add_executable(worker_node
+    apps/worker_main.cpp
+)
+
+target_link_libraries(worker_node
+    PRIVATE scheduler_distributed
+)
+
+# ==================================================
 # Distributed Communication Library
 # ==================================================
 
@@ -67,6 +87,8 @@ add_library(scheduler_distributed
     src/distributed/tcp_server.cpp
     src/distributed/tcp_client.cpp
     src/distributed/worker_registry.cpp
+    src/distributed/coordinator.cpp
+    src/distributed/worker.cpp
 )
 
 target_include_directories(scheduler_distributed
@@ -194,4 +216,57 @@ target_link_libraries(worker_registry_test
 add_test(
     NAME worker_registry_test
     COMMAND worker_registry_test
+)
+
+
+add_executable(coordinator_integration_test
+    tests/integration/coordinator_integration_test.cpp
+)
+
+target_link_libraries(coordinator_integration_test
+    PRIVATE scheduler_distributed
+)
+
+add_test(
+    NAME coordinator_integration_test
+    COMMAND coordinator_integration_test
+)
+
+add_executable(distributed_execution_test
+    tests/integration/distributed_execution_test.cpp
+)
+
+target_link_libraries(distributed_execution_test
+    PRIVATE scheduler_distributed scheduler_core
+)
+
+add_test(
+    NAME distributed_execution_test
+    COMMAND distributed_execution_test
+)
+
+add_executable(multi_worker_integration_test
+    tests/integration/multi_worker_integration_test.cpp
+)
+
+target_link_libraries(multi_worker_integration_test
+    PRIVATE scheduler_distributed scheduler_core
+)
+
+add_test(
+    NAME multi_worker_integration_test
+    COMMAND multi_worker_integration_test
+)
+
+add_executable(worker_failure_test
+    tests/integration/worker_failure_test.cpp
+)
+
+target_link_libraries(worker_failure_test
+    PRIVATE scheduler_distributed scheduler_core
+)
+
+add_test(
+    NAME worker_failure_test
+    COMMAND worker_failure_test
 )
